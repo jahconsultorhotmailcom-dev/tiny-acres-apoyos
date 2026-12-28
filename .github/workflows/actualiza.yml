@@ -1,0 +1,38 @@
+name: Muro de gracias
+# Trae la lista de nombres y la deja donde la lee el mapa.
+on:
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: muro
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traer la lista
+        env:
+          LISTA_URL: ${{ secrets.LISTA_URL }}
+        run: |
+          curl -sfL --max-time 60 --retry 3 "$LISTA_URL" -o /tmp/n.json
+          # si no viene bien hecha, se queda la anterior
+          jq -ce 'select(.v == 1 and (.subs | type) == "array" and (.donas | type) == "array") | {v, subs, donas, anonSubs, anonDonas}' /tmp/n.json | tr -d '\n' > /tmp/l.json
+          test -s /tmp/l.json
+          cp /tmp/l.json apoyos.json
+          # un cambio al mes para que GitHub no apague la revision por inactividad
+          date -u +%Y-%m > revisado.txt
+      - name: Guardar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add apoyos.json revisado.txt
+          if git diff --cached --quiet; then echo igual; exit 0; fi
+          git config user.name "muro-de-gracias"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Actualiza el muro de gracias"
+          git push -q
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
